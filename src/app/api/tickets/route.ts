@@ -1,0 +1,261 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { TicketPriority, TicketStatus } from '@/lib/types';
+
+export const dynamic = 'force-dynamic';
+
+// Lista tickets aplicando filtros de consulta y control de acceso por rol
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const status = searchParams.get('status') as TicketStatus | null;
+    const priority = searchParams.get('priority') as TicketPriority | null;
+    const categoryId = searchParams.get('categoryId');
+    const assignedToId = searchParams.get('assignedToId');
+    const authorId = searchParams.get('authorId');
+    const search = searchParams.get('search');
+
+    const whereClause: any = {};
+
+    if (status) whereClause.status = status;
+    if (priority) whereClause.priority = priority;
+    if (categoryId) whereClause.categoryId = categoryId;
+    if (assignedToId) whereClause.assignedToId = assignedToId;
+
+    const { getCurrentUserFromCookie } = await import('@/lib/auth');
+    const currentUser = await getCurrentUserFromCookie();
+
+    // Un solicitante (USUARIO) solo ve sus propios tickets y las alertas generales del hospital
+    if (currentUser?.role === 'USUARIO') {
+      whereClause.OR = [
+        { authorId: currentUser.id },
+        { title: { contains: '[ALERTA HOSPITAL]' } },
+      ];
+    } else if (authorId) {
+      whereClause.authorId = authorId;
+    }
+
+    // Si hay busqueda por texto, se combina con AND para no sobreescribir el filtro por rol
+    if (search) {
+      const searchOR = [
+        { ticketNumber: { contains: search } },
+        { title: { contains: search } },
+        { description: { contains: search } },
+      ];
+      if (whereClause.OR) {
+        whereClause.AND = [{ OR: whereClause.OR }, { OR: searchOR }];
+        delete whereClause.OR;
+      } else {
+        whereClause.OR = searchOR;
+      }
+    }
+
+    const tickets = await prisma.ticket.findMany({
+      where: whereClause,
+      include: {
+        category: true,
+        author: {
+          select: { id: true, name: true, email: true, department: true },
+        },
+        assignedTo: {
+          select: { id: true, name: true, email: true, department: true },
+        },
+        _count: {
+          select: { comments: true },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    return NextResponse.json(tickets);
+  } catch (error) {
+    console.error('Error al listar tickets:', error);
+    return NextResponse.json(
+      { error: 'Error interno al consultar tickets' },
+      { status: 500 }
+    );
+  }
+}
+
+// Crea un ticket nuevo y lo asigna manualmente o por balanceo de carga en Sotano 1
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const {
+      title,
+      description,
+      priority,
+      categoryId,
+      authorId,
+      assignedToId,
+    } = body;
+
+    if (!title || !description || !categoryId || !authorId) {
+      return NextResponse.json(
+        { error: 'Faltan campos obligatorios para el ticket' },
+        { status: 400 }
+      );
+    }
+
+    let finalAssignedToId =
+      typeof assignedToId === 'string' && assignedToId.trim() !== ''
+        ? assignedToId.trim()
+        : null;
+
+    let autoAssignedTechName: string | null = null;
+    let autoAssignedActiveCount = 0;
+    let isAutoAssigned = false;
+
+    // Si se eligio un tecnico manualmente, se valida que tenga rol TECNICO
+    if (finalAssignedToId) {
+      const manualTechnician = await prisma.user.findFirst({
+        where: {
+          id: finalAssignedToId,
+          role: 'TECNICO',
+        },
+      });
+
+      if (!manualTechnician) {
+        return NextResponse.json(
+          { error: 'El usuario seleccionado no es un técnico válido' },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Si no hubo asignacion manual, se asigna al tecnico de Sotano 1 con menos tickets activos
+    if (!finalAssignedToId) {
+      const category = await prisma.category.findUnique({
+        where: { id: categoryId },
+      });
+
+      if (!category) {
+        return NextResponse.json(
+          { error: 'La categoría seleccionada no existe' },
+          { status: 400 }
+        );
+      }
+
+      const technicians = await prisma.user.findMany({
+        where: { role: 'TECNICO' },
+        include: {
+          ticketsAssigned: {
+            where: {
+              status: {
+                in: ['ABIERTO', 'ASIGNADO', 'EN_PROCESO', 'EN_ESPERA'],
+              },
+            },
+            select: { id: true },
+          },
+        },
+        orderBy: { name: 'asc' },
+      });
+
+      if (technicians.length > 0) {
+        const leastBusyTechnician = technicians.reduce((previous, current) =>
+          current.ticketsAssigned.length < previous.ticketsAssigned.length
+            ? current
+            : previous
+        );
+
+        finalAssignedToId = leastBusyTechnician.id;
+        autoAssignedTechName = leastBusyTechnician.name;
+        autoAssignedActiveCount = leastBusyTechnician.ticketsAssigned.length;
+        isAutoAssigned = true;
+      }
+    }
+
+    // Genera el correlativo del ticket (TCK-1001, TCK-1002, ...)
+    const count = await prisma.ticket.count();
+    const ticketNumber = `TCK-${1001 + count}`;
+
+    const newTicket = await prisma.ticket.create({
+      data: {
+        ticketNumber,
+        title: title.trim(),
+        description: description.trim(),
+        priority: (priority as TicketPriority) || 'MEDIA',
+        status: finalAssignedToId ? 'ASIGNADO' : 'ABIERTO',
+        categoryId,
+        authorId,
+        assignedToId: finalAssignedToId,
+      },
+      include: {
+        category: true,
+        author: true,
+        assignedTo: true,
+      },
+    });
+
+    // Registra el evento inicial en la linea de tiempo del ticket
+    await prisma.ticketComment.create({
+      data: {
+        ticketId: newTicket.id,
+        userId: authorId,
+        message: 'Incidencia creada en el sistema de soporte técnico.',
+        isInternal: false,
+      },
+    });
+
+    // Si fue asignado por balanceo de carga, deja constancia en el historial
+    if (isAutoAssigned && autoAssignedTechName && finalAssignedToId) {
+      await prisma.ticketComment.create({
+        data: {
+          ticketId: newTicket.id,
+          userId: finalAssignedToId,
+          message: `Asignación automática (Sótano 1): incidencia derivada a ${autoAssignedTechName} por menor carga activa (${autoAssignedActiveCount} ticket${autoAssignedActiveCount === 1 ? '' : 's'} en curso).`,
+          isInternal: false,
+        },
+      });
+    }
+
+    // Despacho de correo en segundo plano para no retrasar la respuesta al usuario
+    (async () => {
+      try {
+        const {
+          sendTicketCreatedNotification,
+          sendBroadcastHospitalAlertEmail,
+        } = await import('@/lib/email');
+
+        if (newTicket.title.includes('[ALERTA HOSPITAL]')) {
+          const allUsers = await prisma.user.findMany({
+            select: { name: true, email: true },
+          });
+
+          await sendBroadcastHospitalAlertEmail({
+            ticketNumber: newTicket.ticketNumber,
+            title: newTicket.title,
+            description: newTicket.description,
+            priority: newTicket.priority,
+            categoryName: newTicket.category?.name || 'General',
+            recipients: allUsers,
+          });
+        } else {
+          await sendTicketCreatedNotification({
+            ticketNumber: newTicket.ticketNumber,
+            title: newTicket.title,
+            description: newTicket.description,
+            priority: newTicket.priority,
+            categoryName: newTicket.category?.name || 'General',
+            authorName: newTicket.author?.name || 'Solicitante',
+            authorEmail: newTicket.author?.email || '',
+            assignedToName: newTicket.assignedTo?.name || null,
+            assignedToEmail: newTicket.assignedTo?.email || null,
+          });
+        }
+      } catch (emailErr) {
+        console.error('Error al procesar notificacion de correo:', emailErr);
+      }
+    })();
+
+    return NextResponse.json(newTicket, { status: 201 });
+  } catch (error) {
+    console.error('Error al crear ticket:', error);
+    return NextResponse.json(
+      { error: 'Error interno al crear el ticket' },
+      { status: 500 }
+    );
+  }
+}
