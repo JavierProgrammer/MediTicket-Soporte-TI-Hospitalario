@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hashPassword, createSessionToken, AUTH_COOKIE_NAME } from '@/lib/auth';
+import { DEFAULT_HOSPITAL_AREA } from '@/lib/hospitalAreas';
 
 export async function POST(request: NextRequest) {
   try {
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
         email: cleanEmail,
         password: hashedPassword,
         role: assignedRole,
-        department: department ? department.trim() : 'Consulta Externa',
+        department: department ? department.trim() : DEFAULT_HOSPITAL_AREA,
       },
       select: {
         id: true,

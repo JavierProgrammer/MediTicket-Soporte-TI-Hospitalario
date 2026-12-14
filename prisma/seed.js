@@ -58,7 +58,7 @@ async function main() {
       email: 'javier.enfermeria@hospital.org',
       password: defaultHashedPassword,
       role: 'USUARIO',
-      department: 'UCI / Cuidados Intensivos',
+      department: 'P3 - UCI, Área Quirúrgica y Central de Suministros',
     },
   });
 
@@ -68,7 +68,7 @@ async function main() {
       email: 'maria.medica@hospital.org',
       password: defaultHashedPassword,
       role: 'USUARIO',
-      department: 'Urgencias y Triaje',
+      department: 'PB - Emergencia, Traumashock, Laboratorio, Banco de Sangre y Farmacia',
     },
   });
 
@@ -131,8 +131,8 @@ async function main() {
   const t1 = await prisma.ticket.create({
     data: {
       ticketNumber: 'TCK-1001',
-      title: 'Monitor no enciende en estación de enfermería UCI',
-      description: 'La computadora enciende y se escucha el ventilador, pero el monitor no da imagen ni enciende el indicador LED. Se probó cambiar de tomacorriente sin resultado.',
+      title: 'Monitor no enciende en estación de enfermería (P3 - UCI)',
+      description: 'La computadora en P3 (UCI y Área Quirúrgica) enciende y se escucha el ventilador, pero el monitor no da imagen ni enciende el indicador LED. Se probó cambiar de tomacorriente sin resultado.',
       priority: 'ALTA',
       status: 'EN_PROCESO',
       categoryId: catHardware.id,
@@ -144,8 +144,8 @@ async function main() {
   await prisma.ticket.create({
     data: {
       ticketNumber: 'TCK-1002',
-      title: 'Punto de acceso / repetidor Wi-Fi sin señal en pasillo de Urgencias',
-      description: 'El repetidor inalámbrico del techo en el área de Urgencias y Triaje dejó de emitir señal. Las tablets y estaciones inalámbricas no logran conectarse a la red hospitalaria.',
+      title: 'Punto de acceso / repetidor Wi-Fi sin señal en PB - Emergencia y Laboratorio',
+      description: 'El repetidor inalámbrico del techo en PB (Emergencia, Traumashock y Laboratorio) dejó de emitir señal. Las estaciones inalámbricas no logran conectarse a la red hospitalaria.',
       priority: 'CRITICA',
       status: 'ASIGNADO',
       categoryId: catRedes.id,
@@ -157,8 +157,8 @@ async function main() {
   await prisma.ticket.create({
     data: {
       ticketNumber: 'TCK-1003',
-      title: 'Aviso de activación de Windows y mouse sin responder en Consultorio 4',
-      description: 'Aparece el mensaje constante de "Activar Windows" que bloquea la personalización y el mouse óptico dejó de detectar clic izquierdo.',
+      title: 'Aviso de activación de Windows y mouse sin responder en P7 - Consulta Externa',
+      description: 'En el consultorio de P7 aparece el mensaje constante de "Activar Windows" y el mouse óptico dejó de detectar el clic izquierdo.',
       priority: 'MEDIA',
       status: 'ABIERTO',
       categoryId: catSoftware.id,
@@ -170,14 +170,14 @@ async function main() {
   await prisma.ticket.create({
     data: {
       ticketNumber: 'TCK-1004',
-      title: 'Impresora de brazaletes y teclado dañado en Admisión',
-      description: 'La impresora térmica traba las etiquetas de pacientes y el teclado de recepción tiene varias teclas numéricas sin funcionar.',
+      title: 'Atasco en impresora grande y teclado dañado en P5 - Consulta Externa',
+      description: 'La impresora grande compartida de P5 traba las hojas al imprimir récipes e informes, y el teclado de la estación principal tiene varias teclas numéricas sin funcionar.',
       priority: 'BAJA',
       status: 'RESUELTO',
       categoryId: catPerifericos.id,
       authorId: usuario1.id,
       assignedToId: tecnico1.id,
-      solutionNotes: 'Se limpió el cabezal térmico, se recalibró el sensor de etiquetas y se entregó teclado USB nuevo desde stock de Sótano 1.',
+      solutionNotes: 'Se liberó el rodillo de la impresora grande en P5, se realizó prueba de impresión y se entregó teclado USB nuevo desde stock de Sótano 1.',
       resolvedAt: new Date(),
     },
   });
@@ -185,8 +185,8 @@ async function main() {
   await prisma.ticket.create({
     data: {
       ticketNumber: 'TCK-1005',
-      title: 'Teléfono interno sin tono en Estación de Enfermería - UCI',
-      description: 'La extensión interna 2405 no da tono al levantar el auricular y no entran llamadas desde Farmacia ni Laboratorio.',
+      title: 'Teléfono interno sin tono en P3 - UCI y Área Quirúrgica',
+      description: 'La extensión interna 2405 en P3 no da tono al levantar el auricular y no entran llamadas desde PB Farmacia ni Laboratorio.',
       priority: 'ALTA',
       status: 'ASIGNADO',
       categoryId: catTelefonia.id,

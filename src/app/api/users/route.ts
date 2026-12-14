@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUserFromCookie, hashPassword } from '@/lib/auth';
+import { DEFAULT_HOSPITAL_AREA, IT_ADMIN_AREA, IT_SUPPORT_AREA } from '@/lib/hospitalAreas';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,10 +73,10 @@ export async function POST(request: NextRequest) {
 
     const defaultDepartmentByRole =
       assignedRole === 'ADMIN'
-        ? 'Sótano 3 - Jefatura y Administración TI'
+        ? IT_ADMIN_AREA
         : assignedRole === 'TECNICO'
-        ? 'Sótano 1 - Soporte Técnico TI'
-        : 'Consulta Externa';
+        ? IT_SUPPORT_AREA
+        : DEFAULT_HOSPITAL_AREA;
 
     const createdUser = await prisma.user.create({
       data: {

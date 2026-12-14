@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUserFromCookie } from '@/lib/auth';
+import { DEFAULT_HOSPITAL_AREA, IT_ADMIN_AREA, IT_SUPPORT_AREA } from '@/lib/hospitalAreas';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,14 +51,14 @@ export async function PATCH(
       // Actualiza automaticamente la ubicacion oficial de TI segun el rol asignado
       if (typeof department !== 'string' || !department.trim()) {
         if (role === 'ADMIN') {
-          dataToUpdate.department = 'Sótano 3 - Jefatura y Administración TI';
+          dataToUpdate.department = IT_ADMIN_AREA;
         } else if (role === 'TECNICO') {
-          dataToUpdate.department = 'Sótano 1 - Soporte Técnico TI';
+          dataToUpdate.department = IT_SUPPORT_AREA;
         } else if (
-          targetUser.department?.includes('Sótano 1') ||
-          targetUser.department?.includes('Sótano 3')
+          targetUser.department === IT_SUPPORT_AREA ||
+          targetUser.department === IT_ADMIN_AREA
         ) {
-          dataToUpdate.department = 'Consulta Externa';
+          dataToUpdate.department = DEFAULT_HOSPITAL_AREA;
         }
       }
     }
